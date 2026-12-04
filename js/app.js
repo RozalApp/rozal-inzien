@@ -165,6 +165,20 @@ async function toonKlantDetail(idx) {
   document.getElementById('ok-adres').textContent = [k.adres, k.postcode, k.plaats].filter(Boolean).join(', ') || '—';
   document.getElementById('ok-tel').textContent = k.telefoon || '—';
   document.getElementById('ok-email').textContent = k.email || '—';
+  const bel = document.getElementById('ok-bel');
+  if (bel) {
+    // Eerste nummer pakken (als er meerdere staan) en alleen cijfers en + houden
+    const eerste = String(k.telefoon || '').split(/[\/,;]| of /i)[0];
+    const nummer = eerste.replace(/[^\d+]/g, '');
+    if (nummer.replace(/\D/g, '').length >= 6) {
+      bel.href = 'tel:' + nummer;
+      bel.textContent = '📞 Bellen ' + (eerste.trim() || nummer);
+      bel.style.display = 'block';
+    } else {
+      bel.removeAttribute('href');
+      bel.style.display = 'none';
+    }
+  }
   document.getElementById('ok-bestanden').innerHTML = '<div class="laad-scherm" style="padding:20px 0"><div class="spinner"></div><div>Bestanden zoeken...</div></div>';
   document.getElementById('overlay-klant').classList.add('open');
 
