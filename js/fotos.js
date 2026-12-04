@@ -182,6 +182,7 @@ function fotoOpenViewer(gi, j) {
 
 function fotoSluitViewer() {
   document.getElementById('foto-viewer').classList.remove('open');
+  fotoZoomReset();
   _fotoViewer.teller++;
 }
 
@@ -198,6 +199,7 @@ async function fotoToonViewer() {
   const status = document.getElementById('foto-viewer-status');
   if (!f) return;
   const mijn = ++_fotoViewer.teller;
+  fotoZoomReset();
   document.getElementById('foto-viewer-titel').textContent =
     `${_fotoViewer.idx + 1} / ${_fotoViewer.lijst.length} · ${fotoLeesbaar(f.veilig)} · ${fotoDatumNL(f.datum)}`;
   img.style.display = 'none';
@@ -214,17 +216,64 @@ async function fotoToonViewer() {
   }
 }
 
-// Veegbewegingen: links/rechts = vorige/volgende foto
+// ── Gebaren in de viewer: pinch = zoomen, slepen = verplaatsen, dubbeltik = zoom,
+//    veeg (alleen als niet ingezoomd) = vorige/volgende foto ──────────────
+const _zoom = { s: 1, x: 0, y: 0 };
+function fotoZoomToepassen() {
+  const img = document.getElementById('foto-viewer-img');
+  if (img) img.style.transform = `translate(${_zoom.x}px, ${_zoom.y}px) scale(${_zoom.s})`;
+}
+function fotoZoomReset() { _zoom.s = 1; _zoom.x = 0; _zoom.y = 0; fotoZoomToepassen(); }
+
 (function() {
-  let startX = null;
+  const open = () => { const v = document.getElementById('foto-viewer'); return v && v.classList.contains('open'); };
+  let g = null;              // lopend gebaar
+  let laatsteTik = 0;
+  const afstand = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+
   document.addEventListener('touchstart', e => {
-    const v = document.getElementById('foto-viewer');
-    if (v && v.classList.contains('open') && e.touches.length === 1) startX = e.touches[0].clientX;
+    if (!open()) return;
+    if (e.touches.length === 1) {
+      g = { multi: false, x0: e.touches[0].clientX, y0: e.touches[0].clientY, tx: _zoom.x, ty: _zoom.y, t0: Date.now(), verplaatst: false };
+    } else if (e.touches.length >= 2 && g) {
+      g.multi = true;
+      g.d0 = afstand(e.touches); g.s0 = _zoom.s;
+    } else if (e.touches.length >= 2) {
+      g = { multi: true, d0: afstand(e.touches), s0: _zoom.s, verplaatst: true };
+    }
   }, { passive: true });
+
+  document.addEventListener('touchmove', e => {
+    if (!open() || !g) return;
+    e.preventDefault();
+    if (e.touches.length >= 2 && g.d0) {
+      g.verplaatst = true;
+      _zoom.s = Math.min(5, Math.max(1, g.s0 * afstand(e.touches) / g.d0));
+      fotoZoomToepassen();
+    } else if (e.touches.length === 1 && !g.multi) {
+      const dx = e.touches[0].clientX - g.x0, dy = e.touches[0].clientY - g.y0;
+      if (Math.abs(dx) > 8 || Math.abs(dy) > 8) g.verplaatst = true;
+      if (_zoom.s > 1) { _zoom.x = g.tx + dx; _zoom.y = g.ty + dy; fotoZoomToepassen(); }
+    }
+  }, { passive: false });
+
   document.addEventListener('touchend', e => {
-    if (startX === null) return;
-    const dx = e.changedTouches[0].clientX - startX;
-    startX = null;
-    if (Math.abs(dx) > 60) fotoViewerVolgende(dx < 0 ? 1 : -1);
+    if (!open() || !g) return;
+    if (e.touches.length > 0) return;              // nog een vinger op het scherm
+    const gebaar = g; g = null;
+    if (_zoom.s < 1.05) fotoZoomReset();
+    if (gebaar.multi) return;                      // pinch: nooit naar andere foto
+
+    const t = e.changedTouches[0];
+    const dx = t.clientX - gebaar.x0, dy = t.clientY - gebaar.y0;
+    if (!gebaar.verplaatst && Date.now() - gebaar.t0 < 300) {   // tik
+      if (e.target && e.target.closest && e.target.closest('.foto-viewer-nav, .foto-viewer-sluit')) return;
+      if (Date.now() - laatsteTik < 350) {                       // dubbeltik
+        if (_zoom.s > 1) fotoZoomReset(); else { _zoom.s = 2.5; _zoom.x = 0; _zoom.y = 0; fotoZoomToepassen(); }
+        laatsteTik = 0;
+      } else laatsteTik = Date.now();
+      return;
+    }
+    if (_zoom.s === 1 && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) fotoViewerVolgende(dx < 0 ? 1 : -1);
   }, { passive: true });
 })();

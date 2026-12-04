@@ -83,16 +83,45 @@
     if (m) m.classList.remove('open');
   };
 
-  // Veeg naar links om het menu te sluiten
-  let startX = null;
+  // ── Veeggebaren ───────────────────────────────────────────────
+  //  naar links  = menu sluiten
+  //  naar rechts = een stap terug (detailscherm / product / sheet sluiten),
+  //                en als er niets te sluiten valt: het menu openen
+  function gaTerug() {
+    const sheet = document.getElementById('afspraak-sheet');
+    if (sheet && sheet.classList.contains('open') && typeof sluitSheet === 'function') { sluitSheet(); return true; }
+    const open = Array.from(document.querySelectorAll('.overlay.open')).reverse();
+    if (open.length) {
+      const ov = open[0];
+      if (ov.id === 'overlay-inmeet' && typeof inmeetSluitFormulier === 'function') inmeetSluitFormulier();
+      else if (typeof sluitOverlay === 'function') sluitOverlay(ov.id);
+      return true;
+    }
+    const pf = document.getElementById('page-productfotos');
+    if (pf && pf.classList.contains('active') && typeof _pfOpen !== 'undefined' && _pfOpen && typeof pfTerug === 'function') { pfTerug(); return true; }
+    return false;
+  }
+
+  // Plekken waar horizontaal vegen iets anders betekent (scrollen, kaart, invoer)
+  const NEGEER = '.chip-filter, .foto-filters, .week-strip, .leaflet-container, input, textarea, select, canvas, .foto-viewer, .hamb-menu';
+  let sx = null, sy = null, st0 = 0;
   document.addEventListener('touchstart', e => {
-    const m = document.getElementById('hamb-menu');
-    startX = (m && m.classList.contains('open') && e.touches.length === 1) ? e.touches[0].clientX : null;
+    if (e.touches.length !== 1) { sx = null; return; }
+    if (e.target.closest && e.target.closest(NEGEER)) { sx = null; return; }
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; st0 = Date.now();
   }, { passive: true });
+  document.addEventListener('touchcancel', () => { sx = null; }, { passive: true });
   document.addEventListener('touchend', e => {
-    if (startX === null) return;
-    if (e.changedTouches[0].clientX - startX < -50) hambSluit();
-    startX = null;
+    if (sx === null) return;
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    sx = null;
+    if (Date.now() - st0 > 700) return;
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2) return;       // niet horizontaal genoeg
+    const menu = document.getElementById('hamb-menu');
+    const menuOpen = menu && menu.classList.contains('open');
+    if (dx < 0) { if (menuOpen) hambSluit(); return; }
+    if (menuOpen) return;
+    if (!gaTerug()) window.hambOpen();
   }, { passive: true });
 
   // ── Schermvulling (iPhone beginscherm-app) ──────────────────
