@@ -99,10 +99,11 @@ function renderDagOverzicht() {
     const kleur = KLEUR[a.type] || KLEUR.Overig;
     const chip = CHIPBG[a.type] || CHIPBG.Overig;
     const plaats = (a.adres || '').split(',').pop().trim();
-    return `<div class="card" data-idx="${i}" onclick="toonAfspraakDetail(${i})">
+    const concept = !a.definitief;   // niet definitief = doorzichtig (zoals in de Windows-app)
+    return `<div class="card" data-idx="${i}" onclick="toonAfspraakDetail(${i})"${concept ? ' style="opacity:0.45;border:1.5px dashed #B5BFA3"' : ''}>
       <div class="plan-tijd">${pad2(a.uur)}:${pad2(a.minuut)}</div>
       <div class="plan-stip" style="background:${kleur}"></div>
-      <div class="plan-info"><div class="plan-naam">${escapeHtml(a.naam || a.type)}</div><div class="plan-detail">${escapeHtml(a.opmerking || a.type)}${plaats ? ' · ' + escapeHtml(plaats) : ''}</div></div>
+      <div class="plan-info"><div class="plan-naam">${escapeHtml(a.naam || a.type)}</div><div class="plan-detail">${concept ? '<b>Concept</b> · ' : ''}${escapeHtml(a.opmerking || a.type)}${plaats ? ' · ' + escapeHtml(plaats) : ''}</div></div>
       <div class="plan-monteur" style="background:${chip[0]};color:${chip[1]}">${escapeHtml(a.monteurs || '—')}</div>
     </div>`;
   }).join('');
@@ -115,7 +116,7 @@ function toonAfspraakDetail(i) {
   const kleur = KLEUR[a.type] || KLEUR.Overig;
   document.getElementById('sh-header').style.background = kleur;
   document.getElementById('sh-naam').textContent = a.naam || a.type;
-  document.getElementById('sh-sub').textContent = `${pad2(a.uur)}:${pad2(a.minuut)} · ${a.type}`;
+  document.getElementById('sh-sub').textContent = `${pad2(a.uur)}:${pad2(a.minuut)} · ${a.type}${a.definitief ? '' : ' · concept'}`;
 
   let body = `
     <div class="detail-veld"><div class="detail-label">Adres</div><div class="detail-waarde">${a.adres ? `<a href="https://maps.google.com/?q=${encodeURIComponent(a.adres)}" target="_blank">${escapeHtml(a.adres)}</a>` : '—'}</div></div>
