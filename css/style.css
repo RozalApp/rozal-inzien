@@ -210,3 +210,13 @@ textarea.im-inp { resize:vertical; }
 .boek-regel > span { color:var(--tekst-grijs); width:74px; flex-shrink:0; }
 .boek-regel a { color:var(--groen); font-weight:600; text-decoration:none; word-break:break-all; }
 .tab-label { white-space:nowrap; }
+
+/* Foto's toevoegen (iPhone) */
+.foto-add-btn { display:block; width:100%; box-sizing:border-box; margin:10px 0 4px; padding:11px 14px; border-radius:12px; border:1px solid var(--groen); background:#fff; color:var(--groen); font-size:14px; font-weight:600; text-align:center; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.foto-add-btn:active { background:#EAF0E1; }
+.foto-klantkies { display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:300; align-items:flex-end; justify-content:center; }
+.foto-klantkies-box { background:#fff; width:100%; max-width:500px; max-height:80vh; border-radius:18px 18px 0 0; padding:16px; display:flex; flex-direction:column; box-sizing:border-box; padding-bottom:calc(16px + env(safe-area-inset-bottom)); }
+.foto-klantkies-box input { width:100%; box-sizing:border-box; padding:11px 12px; border:1px solid var(--lijn); border-radius:10px; font-size:16px; margin-bottom:8px; }
+#foto-klantkies-lijst { overflow-y:auto; flex:1; }
+.foto-klantkies-item { padding:13px 6px; border-bottom:1px solid var(--lijn); font-size:15px; }
+.foto-klantkies-item:active { background:#f2f2f2; }
