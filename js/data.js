@@ -8,6 +8,27 @@ let alleAfspraken   = [];
 let alleKlanten     = [];
 let alleReparaties  = [];
 
+// ── Snelle start: laatst geladen gegevens bewaren op het toestel ──
+// Bij het opstarten tonen we eerst deze bewaarde gegevens (meteen zichtbaar),
+// terwijl de verse gegevens op de achtergrond uit SharePoint komen.
+function cacheLees(sleutel) {
+  try { return JSON.parse(localStorage.getItem('rozalCache_' + sleutel) || 'null'); } catch (e) { return null; }
+}
+function cacheSchrijf(sleutel, waarde) {
+  try { localStorage.setItem('rozalCache_' + sleutel, JSON.stringify(waarde)); } catch (e) { /* vol: negeren */ }
+}
+function cacheWis(sleutel) {
+  try { localStorage.removeItem('rozalCache_' + sleutel); } catch (e) {}
+}
+// Zet bewaarde gegevens terug in de lijsten (true = er was iets)
+function laadUitCache() {
+  const p = cacheLees('planning'), k = cacheLees('klanten'), r = cacheLees('reparaties');
+  if (p) alleAfspraken = p;
+  if (k) alleKlanten = k;
+  if (r) alleReparaties = r;
+  return !!(p || k || r);
+}
+
 // ── Datum/tijd helpers (Excel serienummer ↔ leesbaar) ─────────
 function excelDatumNaarIso(v) {
   const n = Number(v);
@@ -26,21 +47,33 @@ function pad2(n) { return String(n).padStart(2, '0'); }
 
 // ── PLANNING ────────────────────────────────────────────────
 async function laadPlanning() {
-  let file = null;
-  for (const term of ['rozal_planning', 'planning']) {
-    const zoek = await graphGet(`/sites/${CONFIG.spHost}/drive/root/search(q='${term}.xlsx')`);
-    file = (zoek.value || []).find(i => i.name?.toLowerCase().endsWith('.xlsx') && i.name?.toLowerCase().includes('planning'));
-    if (file) break;
+  // Bestand-id onthouden: scheelt 2-3 zoekacties bij elke start
+  let rijen = null;
+  const bewaard = cacheLees('planningFile');
+  if (bewaard) {
+    try {
+      const bereik = await graphGet(`/drives/${bewaard.driveId}/items/${bewaard.itemId}/workbook/worksheets/${encodeURIComponent(bewaard.ws)}/usedRange`);
+      rijen = bereik.values || [];
+    } catch (e) { cacheWis('planningFile'); rijen = null; }
   }
-  if (!file) throw new Error('Planning Excel niet gevonden');
+  if (!rijen) {
+    let file = null;
+    for (const term of ['rozal_planning', 'planning']) {
+      const zoek = await graphGet(`/sites/${CONFIG.spHost}/drive/root/search(q='${term}.xlsx')`);
+      file = (zoek.value || []).find(i => i.name?.toLowerCase().endsWith('.xlsx') && i.name?.toLowerCase().includes('planning'));
+      if (file) break;
+    }
+    if (!file) throw new Error('Planning Excel niet gevonden');
 
-  const driveId = file.parentReference?.driveId;
-  const werkblad = await graphGet(`/drives/${driveId}/items/${file.id}/workbook/worksheets`);
-  const wsNaam = werkblad.value?.[0]?.name;
-  if (!wsNaam) throw new Error('Geen werkblad gevonden');
+    const driveId = file.parentReference?.driveId;
+    const werkblad = await graphGet(`/drives/${driveId}/items/${file.id}/workbook/worksheets`);
+    const wsNaam = werkblad.value?.[0]?.name;
+    if (!wsNaam) throw new Error('Geen werkblad gevonden');
 
-  const bereik = await graphGet(`/drives/${driveId}/items/${file.id}/workbook/worksheets/${encodeURIComponent(wsNaam)}/usedRange`);
-  const rijen = bereik.values || [];
+    const bereik = await graphGet(`/drives/${driveId}/items/${file.id}/workbook/worksheets/${encodeURIComponent(wsNaam)}/usedRange`);
+    rijen = bereik.values || [];
+    cacheSchrijf('planningFile', { driveId, itemId: file.id, ws: wsNaam });
+  }
 
   alleAfspraken = [];
   for (let r = 3; r < rijen.length; r++) {
@@ -57,6 +90,7 @@ async function laadPlanning() {
       definitief: String(rij[12] || '').toLowerCase() === 'ja',
     });
   }
+  cacheSchrijf('planning', alleAfspraken);
   return alleAfspraken;
 }
 
@@ -84,6 +118,7 @@ async function laadKlanten() {
     };
   }).filter(k => k.achternaam || k.bedrijf)
     .sort((a, b) => (a.achternaam || a.bedrijf).localeCompare(b.achternaam || b.bedrijf, 'nl'));
+  cacheSchrijf('klanten', alleKlanten);
   return alleKlanten;
 }
 function klantVolledigeNaam(k) {
@@ -97,14 +132,25 @@ function klantVolledigeNaam(k) {
 let _repDriveId = null, _repItemId = null;
 
 async function laadReparatiebonnen() {
-  const zoek = await graphGet(`/sites/${CONFIG.spHost}/drive/root/search(q='Reparatiebonnen plus locatie')`);
-  const file = (zoek.value || []).find(f => f.name?.toLowerCase().includes('reparatiebonnen') && f.name?.toLowerCase().endsWith('.xlsx'));
-  if (!file) throw new Error('Reparatiebonnen Excel niet gevonden');
+  let bereik = null;
+  const bewaard = cacheLees('reparatieFile');
+  if (bewaard) {
+    try {
+      bereik = await graphGet(`/drives/${bewaard.driveId}/items/${bewaard.itemId}/workbook/worksheets/Blad1/usedRange`);
+      _repDriveId = bewaard.driveId; _repItemId = bewaard.itemId;
+    } catch (e) { cacheWis('reparatieFile'); bereik = null; }
+  }
+  if (!bereik) {
+    const zoek = await graphGet(`/sites/${CONFIG.spHost}/drive/root/search(q='Reparatiebonnen plus locatie')`);
+    const file = (zoek.value || []).find(f => f.name?.toLowerCase().includes('reparatiebonnen') && f.name?.toLowerCase().endsWith('.xlsx'));
+    if (!file) throw new Error('Reparatiebonnen Excel niet gevonden');
 
-  _repDriveId = file.parentReference?.driveId;
-  _repItemId  = file.id;
+    _repDriveId = file.parentReference?.driveId;
+    _repItemId  = file.id;
+    cacheSchrijf('reparatieFile', { driveId: _repDriveId, itemId: _repItemId });
 
-  const bereik = await graphGet(`/drives/${_repDriveId}/items/${_repItemId}/workbook/worksheets/Blad1/usedRange`);
+    bereik = await graphGet(`/drives/${_repDriveId}/items/${_repItemId}/workbook/worksheets/Blad1/usedRange`);
+  }
   const rijen = (bereik.values || []).slice(1).filter(r => r[0]);
 
   alleReparaties = rijen.map(r => ({
@@ -120,6 +166,7 @@ async function laadReparatiebonnen() {
     omschrijving: String(r[9] || ''),
     status:       String(r[12] || 'Open') || 'Open',
   })).sort((a, b) => Number(b.bonnr) - Number(a.bonnr));
+  cacheSchrijf('reparaties', alleReparaties);
   return alleReparaties;
 }
 

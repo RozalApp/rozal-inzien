@@ -34,12 +34,26 @@ function zelfdeD(a, b) { return isoDatum(a) === isoDatum(b); }
 async function startApp() {
   document.getElementById('app-shell').classList.add('active');
   document.getElementById('login-shell').style.display = 'none';
+  const splash = document.getElementById('splash');
+  if (splash) splash.style.display = 'none';
 
-  await Promise.allSettled([laadPlanning(), laadKlanten(), laadReparatiebonnen()]);
-  renderWeekStrip();
-  renderKlanten();
-  renderReparatiebonnen();
+  // 1) Meteen tonen wat er de vorige keer was (geen wachttijd)
+  const uitCache = laadUitCache();
+  const toonAlles = () => {
+    try { renderWeekStrip(); renderKlanten(); renderReparatiebonnen(); } catch (e) { console.warn('Render mislukt:', e); }
+  };
+  if (uitCache) toonAlles();
   inmeetInit();
+
+  // 2) Eén token ophalen vóór de drie laadacties (anders vragen ze alle drie tegelijk)
+  try { await getAccessToken(); } catch (e) { return; }  // niet gelukt: er wordt opnieuw ingelogd
+
+  // 3) Verse gegevens op de achtergrond; elk onderdeel verschijnt zodra het binnen is
+  await Promise.allSettled([
+    laadPlanning().then(() => renderWeekStrip()),
+    laadKlanten().then(() => renderKlanten()),
+    laadReparatiebonnen().then(() => renderReparatiebonnen()),
+  ]);
 }
 
 // ── Tabs ──────────────────────────────────────────────────

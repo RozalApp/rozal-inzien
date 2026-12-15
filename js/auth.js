@@ -14,6 +14,11 @@ const msalConfig = {
     authority:   `https://login.microsoftonline.com/${CONFIG.tenantId}`,
     redirectUri: CONFIG.redirectUri,
   },
+  system: {
+    // Mislukt stil verversen? Dan sneller doorgaan naar inloggen i.p.v. lang wachten
+    iframeHashTimeout: 4000,
+    loadFrameTimeout: 4000,
+  },
   cache: {
     cacheLocation: 'localStorage', // zodat je ingelogd blijft na herstart
     storeAuthStateInCookie: true,  // Safari-fix: bewaart inlogstatus ook in
@@ -114,7 +119,12 @@ async function getAccessToken() {
   } catch (e) {
     // Stil verversen lukte niet (bv. token te oud) — opnieuw laten inloggen
     console.warn('Token verversen mislukt, opnieuw inloggen nodig:', e);
-    msalInstance.loginRedirect({ scopes: GRAPH_SCOPES });
+    // Maar één keer doorsturen, ook als meerdere aanvragen tegelijk mislukken
+    if (!window._inlogRedirectBezig) {
+      window._inlogRedirectBezig = true;
+      if (window.toonSplash) window.toonSplash('Even opnieuw inloggen...');
+      msalInstance.loginRedirect({ scopes: GRAPH_SCOPES });
+    }
     throw e;
   }
 }
