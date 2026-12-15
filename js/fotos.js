@@ -130,6 +130,7 @@ function fotosRender() {
       <div class="klant-adres">${g.fotos.length} foto's · laatst ${escapeHtml(fotoDatumNL(g.laatste))}</div></div>
       <div class="klant-pijl">${open ? '⌄' : '›'}</div></div>`;
     if (open) {
+      html += `<button class="foto-add-btn" onclick="fotoToevoegenStart(${gi})">📷 Foto's toevoegen</button>`;
       Object.keys(g.dagen).sort().reverse().forEach(d => {
         html += `<div class="foto-dag">${escapeHtml(fotoDatumNL(d))}</div><div class="foto-thumbs">`;
         g.dagen[d].forEach(f => {
@@ -277,3 +278,157 @@ function fotoZoomReset() { _zoom.s = 1; _zoom.x = 0; _zoom.y = 0; fotoZoomToepas
     if (_zoom.s === 1 && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) fotoViewerVolgende(dx < 0 ? 1 : -1);
   }, { passive: true });
 })();
+
+
+// ══════════════════════════════════════════════════════════════
+// FOTO'S TOEVOEGEN (gemaakt met de iPhone)
+// Bestandsnaam precies zoals de tablet: <klant>_<yyyy-mm-dd>_<HHmmss>_<nr>.jpg
+// in SharePoint RozalApp/Opleverfoto's.
+// ══════════════════════════════════════════════════════════════
+const FOTO_MAX_PX = 2048;
+let _fotoDoelVeilig = null;   // klantnaam in bestandsnaam-vorm waar de foto's heen gaan
+let _fotoUploadBezig = false;
+
+function fotoVeilig(naam) {
+  return String(naam || '').trim().replace(/[^a-zA-Z0-9_\-]/g, '_').replace(/^_+|_+$/g, '');
+}
+
+// Bij een klant die al foto's heeft: dezelfde schrijfwijze als de bestaande foto's
+function fotoToevoegenStart(gi) {
+  const g = _fotoGroepen[gi];
+  if (!g || !g.fotos.length) return;
+  fotoKiesBestanden(g.fotos[0].veilig);
+}
+
+function fotoKiesBestanden(veilig) {
+  if (_fotoUploadBezig) { alert('Er wordt al een foto geüpload. Even wachten.'); return; }
+  _fotoDoelVeilig = veilig;
+  const inp = document.getElementById('foto-upload-input');
+  if (inp) { inp.value = ''; inp.click(); }
+}
+
+function fotoLeesAfbeelding(bestand) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(bestand);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Foto kon niet gelezen worden')); };
+    img.src = url;
+  });
+}
+
+async function fotoMaakJpeg(bestand) {
+  const img = await fotoLeesAfbeelding(bestand);
+  const schaal = Math.min(1, FOTO_MAX_PX / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.max(1, Math.round(img.naturalWidth * schaal));
+  const h = Math.max(1, Math.round(img.naturalHeight * schaal));
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  cv.getContext('2d').drawImage(img, 0, 0, w, h);
+  const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.85));
+  if (!blob) throw new Error('Foto omzetten mislukt');
+  return blob;
+}
+
+async function fotoUploadGekozen(files) {
+  const lijst = Array.from(files || []);
+  const inp = document.getElementById('foto-upload-input');
+  if (!lijst.length || !_fotoDoelVeilig || _fotoUploadBezig) return;
+  const veilig = _fotoDoelVeilig;
+
+  _fotoUploadBezig = true;
+  const sub = document.getElementById('fotos-sub');
+  const oudeSub = sub ? sub.textContent : '';
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  const datum = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  const tijd = `${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  const map = _fotoMapPad || (CONFIG.docPad + '/RozalApp/' + FOTO_MAPNAMEN[0]);
+
+  let gelukt = 0; const fouten = [];
+  for (let i = 0; i < lijst.length; i++) {
+    if (sub) sub.textContent = `⏳ Foto ${i + 1} van ${lijst.length} uploaden...`;
+    try {
+      const blob = await fotoMaakJpeg(lijst[i]);
+      const naam = `${veilig}_${datum}_${tijd}_${i + 1}.jpg`;
+      await graphSchrijf('PUT',
+        `/sites/${CONFIG.spHost}/drive/root:/${fotoEncPad(map + '/' + naam)}:/content?@microsoft.graph.conflictBehavior=rename`,
+        blob, 'image/jpeg');
+      gelukt++;
+    } catch (e) {
+      fouten.push(e && e.message ? e.message : 'onbekende fout');
+    }
+  }
+  _fotoUploadBezig = false;
+  if (inp) inp.value = '';
+  if (sub) sub.textContent = oudeSub;
+
+  if (gelukt) {
+    _fotoGeladen = false;
+    await fotosVervers();
+  }
+  if (fouten.length) alert(`${gelukt} van ${lijst.length} foto's geüpload.\nFout: ${fouten[0]}`);
+  else alert(`✅ ${gelukt} foto${gelukt === 1 ? '' : "'s"} toegevoegd`);
+}
+
+// ── Foto's toevoegen voor een klant zonder foto's: klant kiezen ──
+function fotoNieuweKlantKiezen() {
+  let el = document.getElementById('foto-klantkies');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'foto-klantkies';
+    el.className = 'foto-klantkies';
+    el.innerHTML = `<div class="foto-klantkies-box">
+      <div style="font-weight:700;margin-bottom:8px">Foto's toevoegen voor...</div>
+      <input id="foto-klantkies-zoek" placeholder="Zoek klant..." oninput="fotoKlantKiesLijst()" autocomplete="off">
+      <div id="foto-klantkies-lijst"></div>
+      <div class="foto-add-btn" style="text-align:center;margin-top:10px" onclick="fotoKlantKiesSluit()">Annuleren</div>
+    </div>`;
+    document.body.appendChild(el);
+  }
+  el.style.display = 'flex';
+  document.getElementById('foto-klantkies-zoek').value = '';
+  fotoKlantKiesLijst();
+}
+
+function fotoKlantKiesSluit() {
+  const el = document.getElementById('foto-klantkies');
+  if (el) el.style.display = 'none';
+}
+
+function fotoKlantKiesNamen() {
+  // Eerst de namen uit de planning (zoals de tablet ze gebruikt), recent/aankomend bovenaan
+  const nu = Date.now();
+  const uitPlanning = {};
+  (typeof alleAfspraken !== 'undefined' ? alleAfspraken : []).forEach(a => {
+    if (!a.naam || !/montage|reparatie/i.test(a.type || '')) return;
+    const dagen = Math.abs((new Date(a.datum).getTime() - nu) / 86400000);
+    if (uitPlanning[a.naam] === undefined || dagen < uitPlanning[a.naam]) uitPlanning[a.naam] = dagen;
+  });
+  const planningNamen = Object.keys(uitPlanning).sort((a, b) => uitPlanning[a] - uitPlanning[b]);
+  const klantNamen = (typeof alleKlanten !== 'undefined' ? alleKlanten : [])
+    .map(k => [k.voornaam, k.achternaam].filter(Boolean).join(' ').trim() || k.bedrijf)
+    .filter(Boolean);
+  const gezien = {}; const uit = [];
+  planningNamen.concat(klantNamen).forEach(n => {
+    const sl = n.toLowerCase();
+    if (!gezien[sl]) { gezien[sl] = true; uit.push(n); }
+  });
+  return uit;
+}
+
+function fotoKlantKiesLijst() {
+  const q = (document.getElementById('foto-klantkies-zoek').value || '').toLowerCase().trim();
+  const namen = fotoKlantKiesNamen().filter(n => !q || n.toLowerCase().includes(q)).slice(0, 40);
+  const lijst = document.getElementById('foto-klantkies-lijst');
+  lijst.innerHTML = namen.length
+    ? namen.map((n, i) => `<div class="foto-klantkies-item" data-i="${i}">${escapeHtml(n)}</div>`).join('')
+    : '<div style="padding:12px;color:#888">Geen klant gevonden</div>';
+  lijst.querySelectorAll('.foto-klantkies-item').forEach(el => {
+    el.onclick = () => {
+      const naam = namen[Number(el.dataset.i)];
+      fotoKlantKiesSluit();
+      fotoKiesBestanden(fotoVeilig(naam));
+    };
+  });
+}
