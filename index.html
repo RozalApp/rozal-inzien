@@ -17,7 +17,13 @@
 <body>
 
 <!-- LOGIN -->
-<div class="login-screen" id="login-shell">
+<!-- SPLASH: getoond tijdens opstarten (i.p.v. het inlogscherm) -->
+<div class="login-screen" id="splash">
+  <div class="login-logo"><img src="icons/icon-192.png" alt="Rozal"></div>
+  <div class="login-sub" id="splash-tekst">Laden...</div>
+</div>
+
+<div class="login-screen" id="login-shell" style="display:none">
   <div class="login-logo"><img src="icons/icon-192.png" alt="Rozal"></div>
   <div class="login-titel">Rozal Kantoor</div>
   <div class="login-sub">Planning · Klanten · Reparaties · Inmeten · Foto's</div>
@@ -238,6 +244,12 @@ function toonInlogFout(e) {
   foutEl.style.display = 'block';
 }
 
+function toonSplash(tekst) {
+  const sp = document.getElementById('splash');
+  if (sp) { sp.style.display = ''; document.getElementById('splash-tekst').textContent = tekst || 'Laden...'; }
+  document.getElementById('login-shell').style.display = 'none';
+}
+
 (async function () {
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(e => console.warn('Service worker registratie mislukt:', e));
@@ -247,8 +259,14 @@ function toonInlogFout(e) {
     if (ingelogd) {
       document.getElementById('gebruiker-avatar').textContent = (huidigeGebruikerNaam()[0] || 'A').toUpperCase();
       await startApp();
+    } else {
+      // Niet ingelogd: nu pas het inlogscherm tonen
+      document.getElementById('splash').style.display = 'none';
+      document.getElementById('login-shell').style.display = '';
     }
   } catch (e) {
+    document.getElementById('splash').style.display = 'none';
+    document.getElementById('login-shell').style.display = '';
     console.error('Opstarten mislukt:', e);
     toonInlogFout(e);
   }

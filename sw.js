@@ -4,7 +4,7 @@
 // zonder internet meteen verschijnen. Data komt ALTIJD live uit
 // SharePoint — die wordt hier nooit gecachet.
 // ══════════════════════════════════════════════════════════════
-const CACHE_NAAM = 'rozal-inzien-v10';
+const CACHE_NAAM = 'rozal-inzien-v11';
 const APP_SHELL = [
   './',
   './index.html',
